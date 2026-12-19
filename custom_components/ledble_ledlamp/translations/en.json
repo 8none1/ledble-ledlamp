@@ -6,7 +6,7 @@
                     "mac": "Device:",
                     "name": "Name"
                 },
-                "title": "Choose a device."
+                "title": "Choose a device. A garland seen through a Bluetooth proxy may be listed as an unnamed device."
             },
             "validate": {
                 "data": {

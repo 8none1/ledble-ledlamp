@@ -21,6 +21,7 @@ import logging
 
 LOGGER = logging.getLogger(__name__)
 DATA_SCHEMA = vol.Schema({("host"): str})
+MANUAL_MAC = "manual"
 
 class DeviceData(BluetoothData):
     def __init__(self, discovery_info) -> None:
@@ -30,15 +31,31 @@ class DeviceData(BluetoothData):
     def supported(self):
         return (self._discovery.name or "").lower().startswith("ledble-01")
 
+    def possible(self):
+        """Report whether this could be a device whose name did not reach us.
+
+        A garland behind a Bluetooth proxy can advertise no name at all,
+        because some batches send the name only in the scan response, so a
+        nameless device that we could connect to is worth offering to the
+        user rather than hiding.
+        """
+        if self._discovery.name:
+            return False
+        return getattr(self._discovery, "connectable", True)
+
     def address(self):
         return self._discovery.address
 
     def get_device_name(self):
+        """Return the name to store on the config entry."""
         return human_readable_name(
             None, self._discovery.name or "LEDBLE-01", self._discovery.address
         )
 
     def name(self):
+        """Return the label to show in the device picker."""
+        if not self._discovery.name:
+            return f"Unnamed device ({self._discovery.address})"
         return self.get_device_name()
 
     def rssi(self):
@@ -59,6 +76,7 @@ class LEDBLELEDLampFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         self._discovery_info: BluetoothServiceInfoBleak | None = None
         self._discovered_device: DeviceData | None = None
         self._discovered_devices = []
+        self._possible_devices = []
 
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
@@ -89,13 +107,15 @@ class LEDBLELEDLampFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle the user step to pick discovered device."""
         LOGGER.debug(f"step_user context: {self.context}")
         if user_input is not None:
+            if user_input[CONF_MAC] == MANUAL_MAC:
+                return await self.async_step_manual()
             self.mac = user_input[CONF_MAC]
             LOGGER.debug(f"MAC address: {self.mac}")
             if "title_placeholders" in self.context.keys() :
                 self.name = self.context["title_placeholders"]["name"]
             if 'source' in self.context.keys() and self.context['source'] == 'user':
                 LOGGER.debug(f"User context.  discovered devices: {self._discovered_devices}")
-                for each in self._discovered_devices:
+                for each in self._discovered_devices + self._possible_devices:
                   LOGGER.debug(f"Address: {each.address()}")
                   if each.address() == self.mac:
                     self.name = each.get_device_name()
@@ -105,24 +125,36 @@ class LEDBLELEDLampFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_validate()
 
         current_addresses = self._async_current_ids()
+        seen = {dev.address() for dev in self._discovered_devices + self._possible_devices}
         for discovery_info in async_discovered_service_info(self.hass):
-            self.mac = discovery_info.address
-            if self.mac in current_addresses:
-                LOGGER.debug("Device %s in current_addresses", (self.mac))
+            address = discovery_info.address
+            if address in current_addresses:
+                LOGGER.debug("Device %s is already configured", address)
                 continue
-            if (device for device in self._discovered_devices if device.address == self.mac) == ([]):
-                LOGGER.debug("Device %s in discovered_devices", (device))
+            if address in seen:
+                LOGGER.debug("Device %s has already been collected", address)
                 continue
             device = DeviceData(discovery_info)
             if device.supported():
+                seen.add(address)
                 self._discovered_devices.append(device)
-        
-        if not self._discovered_devices:
+            elif device.possible():
+                seen.add(address)
+                self._possible_devices.append(device)
+
+        if not self._discovered_devices and not self._possible_devices:
             return await self.async_step_manual()
 
-        LOGGER.debug("Discovered supported devices: %s - %s", self._discovered_devices[0].name(), self._discovered_devices[0].address())
+        LOGGER.debug(
+            "Discovered %s supported and %s possible devices",
+            len(self._discovered_devices),
+            len(self._possible_devices),
+        )
 
+        # Named matches first, then nameless devices, then manual entry.
         mac_dict = { dev.address(): dev.name() for dev in self._discovered_devices }
+        mac_dict.update({ dev.address(): dev.name() for dev in self._possible_devices })
+        mac_dict[MANUAL_MAC] = "Enter a MAC address manually"
         return self.async_show_form(
             step_id="user", data_schema=vol.Schema(
                 {
@@ -162,7 +194,8 @@ class LEDBLELEDLampFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:            
             self.mac = user_input[CONF_MAC]
             self.name = user_input["name"]
-            await self.async_set_unique_id(format_mac(self.mac))
+            await self.async_set_unique_id(format_mac(self.mac), raise_on_progress=False)
+            self._abort_if_unique_id_configured()
             return await self.async_step_validate()
 
         return self.async_show_form(

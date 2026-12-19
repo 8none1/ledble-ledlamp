@@ -4,7 +4,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.components.light import (ColorMode)
 from bleak.backends.device import BLEDevice
 from bleak.backends.service import BleakGATTCharacteristic, BleakGATTServiceCollection
-from bleak.exc import BleakDBusError
+from bleak.exc import BleakDBusError, BleakError
 from bleak_retry_connector import BLEAK_RETRY_EXCEPTIONS as BLEAK_EXCEPTIONS
 from bleak_retry_connector import (
     BleakClientWithServiceCache,
@@ -206,6 +206,12 @@ class LEDBLELEDLamp:
         await self._write_while_connected(data)
 
     async def _write_while_connected(self, data: bytearray):
+        if self._write_uuid is None:
+            # Reachable now that the user can pick a nameless device from the
+            # list, which may turn out not to be a LEDBLE-01 at all.
+            raise BleakError(
+                f"{self.name}: no write characteristic, so this is probably not a LEDBLE-01"
+            )
         LOGGER.debug(f"Writing data to {self.name}: {data.hex()}")
         await self._client.write_gatt_char(self._write_uuid, data, False)
     
