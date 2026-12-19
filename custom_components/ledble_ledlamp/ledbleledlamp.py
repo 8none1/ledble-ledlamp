@@ -182,13 +182,23 @@ class LEDBLELEDLamp:
         )
 
     def _detect_model(self):
-        x = 0
-        for name in NAME_ARRAY:
-            if self._device.name.lower().startswith(name.lower()):
+        # A device seen through a Bluetooth proxy can arrive without a name,
+        # because some batches only put the name in the scan response, so
+        # self._device.name may be None here.
+        device_name = (self._device.name or "").lower()
+        for x, name in enumerate(NAME_ARRAY):
+            if device_name.startswith(name.lower()):
                 self._turn_on_cmd = TURN_ON_CMD[x]
                 self._turn_off_cmd = TURN_OFF_CMD[x]
                 return x
-            x = x + 1
+        # No usable name. Every known device speaks the same protocol, so fall
+        # back to the first model rather than leaving the commands unset.
+        LOGGER.debug(
+            "No model name for device %s, falling back to model 0", self._mac
+        )
+        self._turn_on_cmd = TURN_ON_CMD[0]
+        self._turn_off_cmd = TURN_OFF_CMD[0]
+        return 0
 
     async def _write(self, data: bytearray):
         """Send command to device and read response."""
@@ -209,7 +219,7 @@ class LEDBLELEDLamp:
 
     @property
     def name(self):
-        return self._device.name
+        return self._device.name or f"{NAME_ARRAY[0]} {self._mac}"
 
     @property
     def rssi(self):

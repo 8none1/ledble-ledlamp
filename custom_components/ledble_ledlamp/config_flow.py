@@ -28,16 +28,18 @@ class DeviceData(BluetoothData):
         #LOGGER.debug("Discovered bluetooth devices, DeviceData, : %s , %s", self._discovery.address, self._discovery.name)
 
     def supported(self):
-        return self._discovery.name.lower().startswith("ledble-01")
+        return (self._discovery.name or "").lower().startswith("ledble-01")
 
     def address(self):
         return self._discovery.address
 
     def get_device_name(self):
-        return human_readable_name(None, self._discovery.name, self._discovery.address)
+        return human_readable_name(
+            None, self._discovery.name or "LEDBLE-01", self._discovery.address
+        )
 
     def name(self):
-        return human_readable_name(None, self._discovery.name, self._discovery.address)
+        return self.get_device_name()
 
     def rssi(self):
         return self._discovery.rssi
@@ -48,7 +50,6 @@ class DeviceData(BluetoothData):
         
 class LEDBLELEDLampFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
-    CONNECTION_CLASS = config_entries.CONN_CLASS_LOCAL_POLL
 
     def __init__(self) -> None:
         self.mac = None
