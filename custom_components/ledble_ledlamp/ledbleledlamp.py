@@ -13,6 +13,7 @@ from bleak_retry_connector import (
 )
 from typing import Any, TypeVar, cast, Tuple
 from collections.abc import Callable
+from .const import DEFAULT_DELAY
 #import traceback
 import logging
 import colorsys
@@ -147,11 +148,11 @@ def retry_bluetooth_connection_error(func: WrapFuncType) -> WrapFuncType:
 
 
 class LEDBLELEDLamp:
-    def __init__(self, address, hass) -> None:
+    def __init__(self, address, hass, delay: int = DEFAULT_DELAY) -> None:
         self.loop = asyncio.get_running_loop()
         self._mac = address
         self._hass = hass
-        self._delay = 5
+        self._delay = delay
         self._device: BLEDevice | None = None
         self._device = bluetooth.async_ble_device_from_address(self._hass, address)
         if not self._device:
