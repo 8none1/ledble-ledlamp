@@ -221,10 +221,6 @@ class LEDBLELEDLamp:
         return self._device.address
 
     @property
-    def reset(self):
-        return 0
-
-    @property
     def name(self):
         return self._device.name or f"{NAME_ARRAY[0]} {self._mac}"
 
