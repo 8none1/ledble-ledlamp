@@ -36,8 +36,7 @@
         "step": {
             "user": {
                 "data": {
-                    "reset": "Reset color when led turn on",
-                    "delay": "Disconnect delay (0 equal never disconnect)"
+                    "delay": "Disconnect after this many seconds without a command (0 = never disconnect)"
                 }
             }
         }

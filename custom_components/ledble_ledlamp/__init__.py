@@ -4,7 +4,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, Event
 from homeassistant.const import CONF_MAC, EVENT_HOMEASSISTANT_STOP
 
-from .const import DOMAIN, CONF_RESET, CONF_DELAY
+from .const import DOMAIN, CONF_DELAY, DEFAULT_DELAY
 from .ledbleledlamp import LEDBLELEDLamp
 
 import logging
@@ -14,11 +14,10 @@ PLATFORMS = ["light"]
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up from a config entry."""
-    #reset = entry.options.get(CONF_RESET, None) or entry.data.get(CONF_RESET, None)
-    #delay = entry.options.get(CONF_DELAY, None) or entry.data.get(CONF_DELAY, None)
-    #LOGGER.debug("Config Reset data: %s and config delay data: %s", reset, delay)
+    delay = entry.options.get(CONF_DELAY, DEFAULT_DELAY)
+    LOGGER.debug("Configured disconnect delay: %s", delay)
 
-    instance = LEDBLELEDLamp(entry.data[CONF_MAC], hass)
+    instance = LEDBLELEDLamp(entry.data[CONF_MAC], hass, delay)
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = instance
 
@@ -44,7 +43,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return unload_ok
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Handle options update."""
-    instance = hass.data[DOMAIN][entry.entry_id]
-    if entry.title != instance.name:
-        await hass.config_entries.async_reload(entry.entry_id)
+    """Reload the entry when its options or title change."""
+    await hass.config_entries.async_reload(entry.entry_id)
